@@ -26,6 +26,7 @@ from ...models import (
     PublishedPost,
 )
 from ..claim_lock import attempt_claim, release_claim, verify_claim
+from ..config_state import is_kill_switch_on
 from ..pipeline import get_unclaimed_items_by_status, transition
 from ..telegram_service import send_telegram_message
 from ..time_utils import random_schedule_for_day
@@ -140,7 +141,8 @@ def run_publisher(db: Session, max_items: int = 3, shadow_mode: bool = False) ->
     """Execute the Publisher agent.
 
     Claims unclaimed READY_TO_PUBLISH items, creates PublishedPost records,
-    fires webhooks, and transitions to PUBLISHED.
+    fires webhooks, and transitions to PUBLISHED. Publishes nothing while the
+    kill switch is on, whether the scheduler or the API started the run.
 
     In shadow mode, all pipeline processing occurs normally (item transitions,
     PublishedPost creation) but webhook and Telegram notifications are skipped.
@@ -162,6 +164,12 @@ def run_publisher(db: Session, max_items: int = 3, shadow_mode: bool = False) ->
     published_count = 0
 
     for item in unclaimed[:max_items]:
+        # Checked before every item, so flipping the switch mid-run stops the rest.
+        # Items stay at READY_TO_PUBLISH until it is off again.
+        if is_kill_switch_on(db):
+            logger.warning("Publisher: kill switch is on, nothing more will be published")
+            break
+
         if not attempt_claim(db, item.id, "publish", worker_id):
             continue
 

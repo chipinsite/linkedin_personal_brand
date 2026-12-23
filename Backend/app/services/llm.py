@@ -6,6 +6,7 @@ import httpx
 
 from ..config import settings
 from ..models import PostFormat, PostTone
+from .llm_client import EFFORT, THINKING_ROOM
 
 
 def _fallback_post(pillar: str, sub_theme: str, tone: PostTone) -> str:
@@ -73,11 +74,11 @@ def _call_claude(prompt: str) -> str:
     }
     payload = {
         "model": settings.llm_model,
-        "max_tokens": 900,
-        "temperature": 0.4,
+        "max_tokens": 900 + THINKING_ROOM,
+        "output_config": {"effort": EFFORT},
         "messages": [{"role": "user", "content": prompt}],
     }
-    response = httpx.post(settings.anthropic_base_url, headers=headers, json=payload, timeout=30)
+    response = httpx.post(settings.anthropic_base_url, headers=headers, json=payload, timeout=60)
     if response.status_code >= 300:
         raise RuntimeError(f"Claude API error: {response.status_code} {response.text}")
 

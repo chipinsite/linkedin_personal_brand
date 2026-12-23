@@ -303,6 +303,65 @@ class TestPublisherShadowMode(unittest.TestCase):
         self.assertEqual(self.item.status, PipelineStatus.published)
 
 
+class TestPublisherKillSwitch(TestPublisherShadowMode):
+    """The kill switch stops the V6 publisher. Also reruns the tests above with it off."""
+
+    def _set_kill_switch(self, on):
+        from app.services.config_state import get_or_create_app_config
+        get_or_create_app_config(self.db).kill_switch = on
+        self.db.commit()
+
+    @patch("app.services.agents.publisher.send_webhook")
+    @patch("app.services.agents.publisher.send_telegram_message")
+    def test_publishes_nothing_until_switched_off(self, mock_telegram, mock_webhook):
+        from app.services.agents.publisher import run_publisher
+        self._set_kill_switch(True)
+        self.assertEqual(run_publisher(self.db), 0)
+        mock_webhook.assert_not_called()
+        mock_telegram.assert_not_called()
+        self.assertEqual(self.db.query(PublishedPost).count(), 0)
+        self.db.refresh(self.item)
+        self.assertEqual(self.item.status, PipelineStatus.ready_to_publish)
+        self.assertIsNone(self.item.claimed_by)
+
+        self._set_kill_switch(False)
+        self.assertEqual(run_publisher(self.db), 1)
+        mock_webhook.assert_called_once()
+
+    @patch("app.services.agents.publisher.send_telegram_message")
+    @patch("app.services.agents.publisher.send_webhook")
+    def test_switched_on_from_elsewhere_mid_run_stops_the_rest(self, mock_webhook, mock_telegram):
+        from app.services.agents.publisher import run_publisher
+        self.db.add(ContentPipelineItem(draft_id=self.draft.id, status=PipelineStatus.ready_to_publish))
+        self._set_kill_switch(False)
+
+        def switch_on(**_kwargs):
+            # A separate session, the way the admin API does it.
+            other = sessionmaker(bind=self.db.get_bind())()
+            other.query(AppConfig).update({"kill_switch": True})
+            other.commit()
+            other.close()
+
+        mock_webhook.side_effect = switch_on
+        self.assertEqual(run_publisher(self.db), 1)
+        mock_webhook.assert_called_once()
+
+    def test_revised_post_is_still_queued_after_a_long_hold(self):
+        from app.services.agents import editor, morgan
+        self.item.status = PipelineStatus.review
+        self.item.last_error = "Too long"
+        self.item.revision_count = 1
+        self.db.commit()
+        verdict = MagicMock(passed=True, quality_score=0.9, readability_score=50.0)
+        with patch.object(editor, "review_content", return_value=verdict):
+            self.assertTrue(editor.process_one_item(self.db, self.item, "editor-test"))
+        self._set_kill_switch(True)
+
+        morgan.reset_errored_items(self.db, stale_minutes=0)
+        self.db.refresh(self.item)
+        self.assertEqual(self.item.status, PipelineStatus.ready_to_publish)
+
+
 class TestAdminPipelineModeEndpoint(unittest.TestCase):
     """Admin endpoint for changing pipeline mode."""
 
