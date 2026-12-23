@@ -53,7 +53,7 @@ services:
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_PROVIDER: claude
-      LLM_MODEL: ${LLM_MODEL:-claude-sonnet-4-20250514}
+      LLM_MODEL: ${LLM_MODEL:-claude-sonnet-5-5}
       LLM_MOCK_MODE: ${LLM_MOCK_MODE:-false}
       TIMEZONE: Africa/Johannesburg
       LOG_JSON: "true"
@@ -83,7 +83,7 @@ services:
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_PROVIDER: claude
-      LLM_MODEL: ${LLM_MODEL:-claude-sonnet-4-20250514}
+      LLM_MODEL: ${LLM_MODEL:-claude-sonnet-5-5}
       LLM_MOCK_MODE: ${LLM_MOCK_MODE:-false}
       TIMEZONE: Africa/Johannesburg
       LOG_JSON: "true"
@@ -111,7 +111,7 @@ services:
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_PROVIDER: claude
-      LLM_MODEL: ${LLM_MODEL:-claude-sonnet-4-20250514}
+      LLM_MODEL: ${LLM_MODEL:-claude-sonnet-5-5}
       LLM_MOCK_MODE: ${LLM_MOCK_MODE:-false}
       TIMEZONE: Africa/Johannesburg
       LOG_JSON: "true"

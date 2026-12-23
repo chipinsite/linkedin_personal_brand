@@ -296,7 +296,6 @@ def _generate_content(params: ContentParameters, stricter: bool = False) -> str:
         user_prompt=user_prompt,
         system_prompt=system_prompt,
         max_tokens=800,
-        temperature=0.7 if not stricter else 0.5,
     )
 
     logger.info(

@@ -25,9 +25,11 @@ logger = logging.getLogger(__name__)
 # ─────────────────────────────────────────────────────────────────────────────
 
 ANTHROPIC_API_URL = "https://api.anthropic.com/v1/messages"
-DEFAULT_MODEL = "claude-3-5-sonnet-latest"
 DEFAULT_MAX_TOKENS = 1024
-DEFAULT_TEMPERATURE = 0.7
+# Current Claude models think before they answer, and thinking counts towards
+# max_tokens. This is added on top of the length a caller asks for.
+THINKING_ROOM = 2048
+EFFORT = "low"
 
 # Retry configuration (3 attempts: 30s, 1m, 2m)
 RETRY_DELAYS = [30, 60, 120]
@@ -94,7 +96,7 @@ def _generate_mock_response(system_prompt: str, user_prompt: str) -> LLMResponse
 
     return LLMResponse(
         content=mock_content,
-        model="mock-claude-3-5-sonnet",
+        model="mock-claude",
         input_tokens=len(system_prompt.split()) + len(user_prompt.split()),
         output_tokens=len(mock_content.split()),
         total_tokens=len(system_prompt.split()) + len(user_prompt.split()) + len(mock_content.split()),
@@ -194,7 +196,7 @@ class LLMClient:
             base_url: API base URL (defaults to settings.anthropic_base_url)
         """
         self.api_key = api_key or getattr(settings, "llm_api_key", None)
-        self.model = model or getattr(settings, "llm_model", DEFAULT_MODEL)
+        self.model = model or settings.llm_model
         self.base_url = base_url or getattr(settings, "anthropic_base_url", ANTHROPIC_API_URL)
 
     def is_mock_mode(self) -> bool:
@@ -206,15 +208,13 @@ class LLMClient:
         user_prompt: str,
         system_prompt: str = "",
         max_tokens: int = DEFAULT_MAX_TOKENS,
-        temperature: float = DEFAULT_TEMPERATURE,
     ) -> LLMResponse:
         """Generate a response from the LLM.
 
         Args:
             user_prompt: The user message to send
             system_prompt: Optional system prompt for context
-            max_tokens: Maximum tokens to generate
-            temperature: Sampling temperature
+            max_tokens: Maximum tokens for the answer itself (room for thinking is added)
 
         Returns:
             LLMResponse with content and metadata
@@ -230,7 +230,6 @@ class LLMClient:
             user_prompt=user_prompt,
             system_prompt=system_prompt,
             max_tokens=max_tokens,
-            temperature=temperature,
         )
 
     def _call_api_with_retry(
@@ -238,7 +237,6 @@ class LLMClient:
         user_prompt: str,
         system_prompt: str,
         max_tokens: int,
-        temperature: float,
     ) -> LLMResponse:
         """Call the API with exponential backoff retry.
 
@@ -252,7 +250,6 @@ class LLMClient:
                     user_prompt=user_prompt,
                     system_prompt=system_prompt,
                     max_tokens=max_tokens,
-                    temperature=temperature,
                 )
             except httpx.HTTPStatusError as e:
                 last_error = e
@@ -282,7 +279,6 @@ class LLMClient:
         user_prompt: str,
         system_prompt: str,
         max_tokens: int,
-        temperature: float,
     ) -> LLMResponse:
         """Make a single API call to Claude."""
         headers = {
@@ -293,8 +289,8 @@ class LLMClient:
 
         payload: dict[str, Any] = {
             "model": self.model,
-            "max_tokens": max_tokens,
-            "temperature": temperature,
+            "max_tokens": max_tokens + THINKING_ROOM,
+            "output_config": {"effort": EFFORT},
             "messages": [{"role": "user", "content": user_prompt}],
         }
 
@@ -358,15 +354,13 @@ def generate_text(
     user_prompt: str,
     system_prompt: str = "",
     max_tokens: int = DEFAULT_MAX_TOKENS,
-    temperature: float = DEFAULT_TEMPERATURE,
 ) -> LLMResponse:
     """Generate text using the default LLM client.
 
     Args:
         user_prompt: The user message to send
         system_prompt: Optional system prompt for context
-        max_tokens: Maximum tokens to generate
-        temperature: Sampling temperature
+        max_tokens: Maximum tokens for the answer itself (room for thinking is added)
 
     Returns:
         LLMResponse with content and metadata
@@ -376,7 +370,6 @@ def generate_text(
         user_prompt=user_prompt,
         system_prompt=system_prompt,
         max_tokens=max_tokens,
-        temperature=temperature,
     )
 
 

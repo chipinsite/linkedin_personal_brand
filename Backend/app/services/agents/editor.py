@@ -398,6 +398,9 @@ def process_one_item(db: Session, item: ContentPipelineItem, worker_id: str) -> 
         item.quality_score = verdict.quality_score
         item.readability_score = verdict.readability_score
         item.fact_check_status = "passed"
+        # Feedback from an earlier failed round. Left in place, Morgan reads it as a stuck
+        # item and drops the post while it waits (for example behind the kill switch).
+        item.last_error = None
         db.commit()
 
         transition(db, item.id, PipelineStatus.review, PipelineStatus.ready_to_publish)

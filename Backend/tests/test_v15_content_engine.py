@@ -188,6 +188,42 @@ class LLMClientMockModeTest(unittest.TestCase):
         self.assertIn("#", response.content)  # Should have hashtags
 
 
+class ClaudeRequestTest(unittest.TestCase):
+    """What both Claude callers send. Current models reject temperature with a 400."""
+
+    def _check(self, send, answer_tokens):
+        import httpx
+        from unittest.mock import patch
+        from app.config import settings
+
+        reply = httpx.Response(
+            200,
+            request=httpx.Request("POST", "https://example.test"),
+            json={"content": [{"type": "thinking", "thinking": ""}, {"type": "text", "text": "Hello"}]},
+        )
+        with (
+            patch.object(settings, "llm_mock_mode", False),
+            patch.object(settings, "llm_api_key", "test-key"),
+            patch("httpx.post", return_value=reply) as post,
+        ):
+            self.assertEqual(send(), "Hello")
+        body = post.call_args.kwargs["json"]
+        self.assertEqual(body["model"], settings.llm_model)
+        self.assertNotIn("temperature", body)
+        self.assertEqual(body["output_config"], {"effort": "low"})
+        self.assertGreaterEqual(body["max_tokens"], answer_tokens + 1024)
+
+    def test_llm_client(self):
+        from app.services.llm_client import LLMClient
+
+        self._check(lambda: LLMClient(api_key="test-key").generate("Hi", max_tokens=150).content, 150)
+
+    def test_llm(self):
+        from app.services.llm import _call_claude
+
+        self._check(lambda: _call_claude("Hi"), 900)
+
+
 class DraftGenerationWorkflowTest(unittest.TestCase):
     """Tests for the full draft generation workflow."""
 
